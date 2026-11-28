@@ -42,8 +42,8 @@
   .icon-btn:hover { border-color: var(--line2); color: var(--text); }
 
   /* tabs */
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 4; backdrop-filter: blur(8px); }
-  .tab { background: none; border: none; padding: 9px 4px; border-radius: 9px; cursor: pointer; color: var(--mute); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 4; backdrop-filter: blur(8px); }
+  .tab { background: none; border: none; padding: 9px 2px; border-radius: 9px; cursor: pointer; color: var(--mute); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; }
   .tab.on { background: var(--blue-deep); color: var(--blue-hi); box-shadow: inset 0 0 0 1px var(--blue-lo); }
 
   /* generic */
@@ -137,6 +137,17 @@
   .mini-check svg { width: 12px; height: 12px; opacity: 0; }
   .mini-check.on { background: var(--blue); border-color: var(--blue); }
   .mini-check.on svg { opacity: 1; }
+  .mini-check.lg { width: 26px; height: 26px; border-radius: 8px; }
+  .mini-check.lg svg { width: 15px; height: 15px; }
+  .notes-list { margin-top: 12px; border-top: 1px solid var(--line); }
+  .notes-list li { padding: 9px 2px; }
+  .notes-list li:first-child { border-top: none; }
+  .notes-list li.on .t { color: var(--blue-hi); }
+  .notes-list .cnt { font-family: var(--mono); font-size: 11px; color: var(--mute); }
+  .life-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 4px; }
+  .life-row .t { cursor: pointer; }
+  .life-row.done .t { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--faint); }
+  .life-row .when { font-family: var(--mono); font-size: 10.5px; color: var(--mute); white-space: nowrap; }
   .x { background: none; border: none; color: var(--faint); cursor: pointer; font-size: 16px; padding: 0 4px; line-height: 1; }
   .x:hover { color: #d99a8a; }
   .subhead { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; margin: 14px 0 4px; }
@@ -273,6 +284,7 @@
       <button class="tab" data-act="tab" data-tab="library">Library</button>
       <button class="tab" data-act="tab" data-tab="month">Month</button>
       <button class="tab" data-act="tab" data-tab="shelf">Shelf</button>
+      <button class="tab" data-act="tab" data-tab="life">Lifestyle</button>
     </nav>
     <main id="view"></main>
   </div>
@@ -290,19 +302,21 @@ const LS_CFG = "phdlog_cfg";
 const LS_DB = "phdlog_db";
 
 const CATS = {
+  notes:    { label: "Notes", short: "Note", tag: "Notes", kind: "note", empty: "Add the sets of notes you revise, e.g. Statistics, Machine learning, Transformers." },
   project:  { label: "Project implementation", short: "Project", tag: "Project", kind: "project", empty: "Add your project and break it into milestones." },
   research: { label: "Papers & technologies", short: "Research item", tag: "Research", kind: "stage", empty: "Add a paper, an ML technology or a research area to work through." },
   playlist: { label: "YouTube playlists", short: "Playlist", tag: "Playlist", kind: "count", unit: "videos", unit1: "video", empty: "Add a playlist you want to finish." },
   bookAcad: { label: "Academic books", short: "Academic book", tag: "Academic", kind: "count", unit: "pages", unit1: "page", empty: "Add a textbook or academic book." },
   bookPers: { label: "Personal development", short: "Personal book", tag: "Growth", kind: "count", unit: "pages", unit1: "page", empty: "Add a book you're reading for yourself." },
 };
-const CAT_ORDER = ["project", "research", "playlist", "bookAcad", "bookPers"];
+const CAT_ORDER = ["notes", "project", "research", "playlist", "bookAcad", "bookPers"];
 const STAGES = ["Queued", "Skimmed", "Read in depth", "Notes written", "Applied"];
 const RTYPES = ["Paper", "Technology", "Research area"];
 const LEVELS = ["Curious mind", "Apprentice", "Reader", "Note-taker", "Explorer", "Scholar", "Researcher", "Deep diver", "Synthesiser", "Specialist", "Expert", "Polymath"];
 const METRICS = {
   activeDays: { label: "Active days", unit: "days" },
   revDays:    { label: "Days with note revision", unit: "days" },
+  noteRevs:   { label: "Notes revised (each note counts)", unit: "revisions" },
   videos:     { label: "Videos watched", unit: "videos" },
   pages:      { label: "Pages read", unit: "pages" },
   stages:     { label: "Research stages moved forward", unit: "stages" },
@@ -325,7 +339,14 @@ let libFilter = "all";
 let openJournal = {};         // itemId -> show all entries
 let touchedId = null;
 
-function emptyDB() { return { v: 1, items: [], logs: [], goals: [], days: {}, settings: { updatedAt: 0 } }; }
+function emptyDB() { return { v: 1, items: [], logs: [], goals: [], days: {}, life: [], lifeDays: {}, settings: { updatedAt: 0 } }; }
+const LIFE = {
+  morning: { label: "Morning", sub: "Your morning routine. Starts fresh every day.", ph: "Add to morning routine… e.g. Stretch, Make the bed" },
+  tasks:   { label: "Tasks", sub: "Everyday things outside academia. Starts fresh every day.", ph: "Add a task… e.g. Go for a walk, Tidy desk" },
+  night:   { label: "Night", sub: "Your wind-down routine. Starts fresh every day.", ph: "Add to night routine… e.g. Read 10 pages, Phone away" },
+};
+const LIFE_ORDER = ["morning", "tasks", "night"];
+let showDone = false;
 
 // ================= utils =================
 const $ = id => document.getElementById(id);
@@ -393,7 +414,13 @@ function buildIdx() {
     if (l.itemId) { if (!byItem.has(l.itemId)) byItem.set(l.itemId, []); byItem.get(l.itemId).push(l); }
     if (!byDate.has(l.date)) byDate.set(l.date, []); byDate.get(l.date).push(l);
   }
-  IDX = { items, byItem, byDate, logs };
+  const revDates = new Set(Object.keys(DB.days).filter(d => DB.days[d] && DB.days[d].rev));
+  const firstFinish = new Set(), seenFin = new Set();
+  for (const l of logs) {
+    if (l.kind === "revise") revDates.add(l.date);
+    if (l.kind === "finish" && !seenFin.has(l.itemId)) { seenFin.add(l.itemId); firstFinish.add(l.id); }
+  }
+  IDX = { items, byItem, byDate, logs, revDates, firstFinish };
 }
 const itemLogs = id => IDX.byItem.get(id) || [];
 const dayLogs = d => IDX.byDate.get(d) || [];
@@ -406,12 +433,14 @@ function pct(it) {
   const k = CATS[it.cat].kind;
   if (k === "count") return it.total ? clamp(progress(it) / it.total, 0, 1) : 0;
   if (k === "stage") return stageOf(it) / (STAGES.length - 1);
+  if (k === "note") return 0;
   const ms = milestones(it); return ms.length ? ms.filter(m => m.done).length / ms.length : 0;
 }
 function isComplete(it) {
   const k = CATS[it.cat].kind;
   if (k === "count") return it.total > 0 && progress(it) >= it.total;
   if (k === "stage") return stageOf(it) === STAGES.length - 1;
+  if (k === "note") return false;
   const ms = milestones(it); return ms.length > 0 && ms.every(m => m.done);
 }
 function logPoints(l) {
@@ -421,11 +450,15 @@ function logPoints(l) {
     case "milestone": return 6;
     case "journal": return 3;
     case "note": return 2;
-    case "finish": return 15;
+    case "finish": return IDX && IDX.firstFinish.has(l.id) && l.cat !== "notes" ? 15 : 0;
+    case "revise": return 1;
     default: return 0;
   }
 }
-function revDays(prefix) { return Object.keys(DB.days).filter(d => DB.days[d].rev && (!prefix || d.startsWith(prefix))).length; }
+function isRevDay(d) { return IDX.revDates.has(d); }
+function revDays(prefix) { let n = 0; for (const d of IDX.revDates) if (!prefix || d.startsWith(prefix)) n++; return n; }
+function revisedOn(id, d) { return itemLogs(id).find(l => l.kind === "revise" && l.date === d); }
+function revCount(id, prefix) { return itemLogs(id).filter(l => l.kind === "revise" && (!prefix || l.date.startsWith(prefix))).length; }
 function totalPoints() { let p = 0; for (const l of IDX.logs) p += logPoints(l); return Math.max(0, Math.floor(p + revDays() * 3)); }
 function levelInfo(pts) {
   let L = 1; while (pts >= 25 * L * (L + 1)) L++;
@@ -433,21 +466,22 @@ function levelInfo(pts) {
   const name = L <= LEVELS.length ? LEVELS[L - 1] : LEVELS[LEVELS.length - 1] + " " + (L - LEVELS.length + 1);
   return { L, name, lo, hi, into: pts - lo, need: hi - pts, frac: (pts - lo) / (hi - lo) };
 }
-function dayScore(d) { let p = 0; for (const l of dayLogs(d)) p += Math.max(0, logPoints(l)); if (dayRec(d).rev) p += 3; return p; }
+function dayScore(d) { let p = 0; for (const l of dayLogs(d)) p += Math.max(0, logPoints(l)); if (isRevDay(d)) p += 3; return p; }
 function isActive(d) { return dayLogs(d).length > 0 || !!dayRec(d).rev; }
 function monthStats(ym) {
-  const s = { activeDays: 0, revDays: revDays(ym), videos: 0, pages: 0, pagesAcad: 0, pagesPers: 0, stages: 0, finished: 0, milestones: 0, journal: 0, notes: 0, points: 0, added: 0, finishedList: [], msList: [], journalList: [], noteList: [], stageItems: new Map() };
+  const s = { activeDays: 0, revDays: revDays(ym), noteRevs: 0, revByNote: new Map(), videos: 0, pages: 0, pagesAcad: 0, pagesPers: 0, stages: 0, finished: 0, milestones: 0, journal: 0, notes: 0, points: 0, added: 0, finishedList: [], msList: [], journalList: [], noteList: [], stageItems: new Map() };
   const days = new Set(Object.keys(DB.days).filter(d => d.startsWith(ym) && DB.days[d].rev));
   for (const l of IDX.logs) {
     if (!l.date.startsWith(ym)) continue;
     days.add(l.date); s.points += logPoints(l);
     if (l.kind === "progress") { if (l.unit === "videos") s.videos += l.amount; else { s.pages += l.amount; if (l.cat === "bookAcad") s.pagesAcad += l.amount; else s.pagesPers += l.amount; } }
     else if (l.kind === "stage") { if (l.to > l.from) s.stages += l.to - l.from; s.stageItems.set(l.itemId, l); }
-    else if (l.kind === "finish") { s.finished++; s.finishedList.push(l); }
+    else if (l.kind === "finish") { if (IDX.firstFinish.has(l.id) && l.cat !== "notes") { s.finished++; s.finishedList.push(l); } }
     else if (l.kind === "milestone") { s.milestones++; s.msList.push(l); }
     else if (l.kind === "journal") { s.journal++; s.journalList.push(l); }
     else if (l.kind === "note") { s.notes++; s.noteList.push(l); }
     else if (l.kind === "added") s.added++;
+    else if (l.kind === "revise") { s.noteRevs++; s.revByNote.set(l.title, (s.revByNote.get(l.title) || 0) + 1); }
   }
   s.activeDays = days.size; s.points = Math.floor(s.points + s.revDays * 3);
   return s;
@@ -455,7 +489,7 @@ function monthStats(ym) {
 function lastActiveBefore(d) {
   let best = null;
   for (const k of IDX.byDate.keys()) if (k < d && (!best || k > best)) best = k;
-  for (const k of Object.keys(DB.days)) if (DB.days[k].rev && k < d && (!best || k > best)) best = k;
+  for (const k of IDX.revDates) if (k < d && (!best || k > best)) best = k;
   return best;
 }
 
@@ -495,6 +529,8 @@ function merge(a, b) {
     logs: mergeById(a.logs, b.logs),
     goals: mergeById(a.goals, b.goals),
     days: mergeMap(a.days, b.days),
+    life: mergeById(a.life, b.life),
+    lifeDays: mergeMap(a.lifeDays, b.lifeDays),
     settings: newer(a.settings || { updatedAt: 0 }, b.settings || { updatedAt: 0 }),
   });
 }
@@ -640,13 +676,13 @@ function render() {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === tab));
   const v = $("view");
   const focused = document.activeElement && v.contains(document.activeElement) && document.activeElement.id ? { id: document.activeElement.id, val: document.activeElement.value, s: document.activeElement.selectionStart } : null;
-  v.innerHTML = tab === "today" ? viewToday() : tab === "library" ? viewLibrary() : tab === "month" ? viewMonth() : viewShelf();
+  v.innerHTML = tab === "today" ? viewToday() : tab === "library" ? viewLibrary() : tab === "month" ? viewMonth() : tab === "life" ? viewLife() : viewShelf();
   if (focused) { const el = $(focused.id); if (el) { el.value = focused.val; el.focus(); try { el.setSelectionRange(focused.s, focused.s); } catch {} } }
   if (touchedId) { const el = document.querySelector(`[data-item="${touchedId}"]`); if (el) el.classList.add("pop"); touchedId = null; }
 }
 
 function barHTML(frac, lg) { return `<div class="bar${lg ? " lg" : ""}"><i style="width:${(clamp(frac, 0, 1) * 100).toFixed(1)}%"></i></div>`; }
-function catTag(cat) { return `<span class="tag">${esc(cat === "other" ? "Log" : cat === "revision" ? "Revision" : CATS[cat].tag)}</span>`; }
+function catTag(cat) { return `<span class="tag">${esc(cat === "other" ? "Log" : cat === "revision" ? "Revision" : CATS[cat] ? CATS[cat].tag : cat)}</span>`; }
 
 function viewToday() {
   const isToday = curDate === todayStr();
@@ -678,27 +714,33 @@ function viewToday() {
   }
 
   // revision
-  h += `<div class="card rev">
-    <button class="check${rec.rev ? " on" : ""}" data-act="toggleRev" aria-label="Revised notes">${CHECK_SVG}</button>
-    <div class="grow">
-      <h3>Daily note revision</h3>
-      <div class="muted" style="font-size:13px">${rec.rev ? "Done. Nice work keeping it fresh." : "Tick it once you've gone over your notes."}</div>
-      ${rec.rev ? `<input type="text" id="revNote" placeholder="What did you revise? (optional)" value="${esc(rec.revNote || "")}" data-change="revNote" />` : ""}
-    </div>
-  </div>`;
+  const notes = liveItems("notes", "active").sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt));
+  const revToday = notes.filter(n => revisedOn(n.id, curDate));
+  const anyRev = isRevDay(curDate);
+  h += `<div class="sec"><h2>Note revision</h2><button class="btn ghost sm" data-act="addItem" data-cat="notes">+ Note</button></div>`;
+  h += `<div class="card">`;
+  h += `<div class="rev"><div class="check${anyRev ? " on" : ""}" style="cursor:default">${CHECK_SVG}</div><div class="grow">
+      <h3>${notes.length ? `${revToday.length} of ${notes.length} revised` : "Daily revision"}</h3>
+      <div class="muted" style="font-size:13px">${anyRev ? "Revision logged. Nice work keeping it fresh." : notes.length ? "Tick each set of notes as you go over it." : "Add your note topics so you can tick them one by one."}</div>
+    </div></div>`;
+  if (notes.length) h += `<ul class="ms notes-list">${notes.map(n => { const on = !!revisedOn(n.id, curDate); return `<li class="${on ? "on" : ""}"><button class="mini-check lg${on ? " on" : ""}" data-act="toggleNote" data-id="${n.id}" aria-label="Revised ${esc(n.title)}">${CHECK_SVG}</button><span class="t">${esc(n.title)}${n.url ? ` <a href="${esc(n.url)}" target="_blank" rel="noopener">↗</a>` : ""}</span><span class="cnt">${revCount(n.id)}×</span></li>`; }).join("")}</ul>`;
+  if (!notes.length || rec.rev) h += `<ul class="ms notes-list"><li class="${rec.rev ? "on" : ""}"><button class="mini-check lg${rec.rev ? " on" : ""}" data-act="toggleRev" aria-label="General revision">${CHECK_SVG}</button><span class="t">General revision${notes.length ? ' <span class="muted" style="font-size:12px">(older entry)</span>' : ""}</span></li></ul>`;
+  if (anyRev) h += `<input type="text" id="revNote" style="margin-top:10px" placeholder="Anything specific you went over? (optional)" value="${esc(rec.revNote || "")}" data-change="revNote" />`;
+  h += `</div>`;
 
   // focus
-  const focus = (rec.focus || []).map(id => IDX.items.get(id)).filter(it => it && it.status === "active");
+  const focus = (rec.focus || []).map(id => IDX.items.get(id)).filter(it => it && it.status === "active" && it.cat !== "notes");
   h += `<div class="sec"><h2>Today's focus</h2><button class="btn sm" data-act="pickFocus">${focus.length ? "Edit" : "+ Pin"}</button></div>`;
   if (!focus.length) h += `<div class="empty">Pin up to three things you'd like to move forward ${isToday ? "today" : "on this day"}.<br>Each one gets a blue dot once you log progress on it.</div>`;
   else h += focus.map(it => itemCard(it, true)).join("");
 
   // log
-  h += `<div class="sec"><h2>Log</h2><span class="sub">${logs.length || rec.rev ? plural(logs.length + (rec.rev ? 1 : 0), "entry", "entries") : ""}</span></div>`;
+  const extra = rec.rev || rec.revNote ? 1 : 0;
+  h += `<div class="sec"><h2>Log</h2><span class="sub">${logs.length + extra ? plural(logs.length + extra, "entry", "entries") : ""}</span></div>`;
   h += `<div class="card">
     <div class="row"><input type="text" class="grow" id="noteInput" placeholder="Log anything else: a seminar, a meeting, an idea…" data-enter="addNote" /><button class="btn primary" data-act="addNote">Log</button></div>`;
   const rows = [];
-  if (rec.rev) rows.push(`<li><span class="tm">·</span><span class="tx">${catTag("revision")}Revised notes${rec.revNote ? `<span class="body">${esc(rec.revNote)}</span>` : ""}</span><span></span></li>`);
+  if (rec.rev || rec.revNote) rows.push(`<li><span class="tm">·</span><span class="tx">${catTag("revision")}${rec.rev ? "Revised notes" : "Revision note"}${rec.revNote ? `<span class="body">${esc(rec.revNote)}</span>` : ""}</span><span></span></li>`);
   for (const l of [...logs].reverse()) rows.push(logRow(l));
   h += rows.length ? `<ul class="log" style="margin-top:10px">${rows.join("")}</ul>` : `<div class="hint" style="margin-top:10px">Nothing logged yet. Progress you record in the Library or above shows up here.</div>`;
   h += `</div>`;
@@ -718,7 +760,9 @@ function logText(l) {
     case "milestone": return `Milestone done: ${esc(l.text)} · ${t}`;
     case "journal": return `Journal · ${t}<span class="body">${esc(l.text)}</span>`;
     case "note": return esc(l.text);
-    case "finish": return `Finished ${t} ✦`;
+    case "finish": return IDX.firstFinish.has(l.id) && l.cat !== "notes" ? `Finished ${t} ✦` : `Moved ${t} to the shelf`;
+    case "reopened": return `Moved ${t} back to the library`;
+    case "revise": return `Revised ${t}`;
     case "added": return `Started ${t}`;
     default: return esc(l.kind);
   }
@@ -729,7 +773,7 @@ function logRow(l) {
 
 function itemCard(it, compact) {
   const c = CATS[it.cat];
-  const doneToday = itemLogs(it.id).some(l => l.date === curDate && l.kind !== "added");
+  const doneToday = itemLogs(it.id).some(l => l.date === curDate && !["added", "reopened"].includes(l.kind));
   const p = pct(it);
   let h = `<div class="item${doneToday ? " touched" : ""}" data-item="${it.id}">
     <div class="item-h"><div style="min-width:0">
@@ -747,6 +791,10 @@ function itemCard(it, compact) {
     } else {
       h += `<div class="ctrls"><input type="number" inputmode="numeric" id="pg_${it.id}" placeholder="Now on p." data-enter="setPage" data-id="${it.id}" /><button class="btn primary sm" data-act="setPage" data-id="${it.id}">Log page</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-n="10">+10</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-n="25">+25</button></div>`;
     }
+  } else if (c.kind === "note") {
+    const on = !!revisedOn(it.id, curDate), m = revCount(it.id, curDate.slice(0, 7)), all = revCount(it.id);
+    h += `<div class="item-meta"><span>Revised <b>${all}</b> ${all === 1 ? "time" : "times"}</span><span>${m} this month</span></div>`;
+    h += `<div class="ctrls"><button class="btn sm${on ? "" : " primary"}" data-act="toggleNote" data-id="${it.id}">${on ? "✓ Revised " + (isTodayCur() ? "today" : "this day") : "Mark revised " + (isTodayCur() ? "today" : "this day")}</button></div>`;
   } else if (c.kind === "stage") {
     const s = stageOf(it);
     h += `<div class="stages">${STAGES.map((st, i) => `<button class="stg ${i < s ? "past" : i === s ? "cur" : ""}" data-act="setStage" data-id="${it.id}" data-s="${i}"><i>${i + 1}</i>${esc(st)}</button>`).join("")}</div>`;
@@ -796,7 +844,7 @@ function viewMonth() {
   h += `<div class="stats">
     <div class="stat hl"><b>${s.activeDays}</b><span>active days</span></div>
     <div class="stat hl"><b>${s.points}</b><span>points earned</span></div>
-    <div class="stat"><b>${s.revDays}</b><span>revision days</span></div>
+    <div class="stat"><b>${s.revDays}</b><span>revision days · ${s.noteRevs} notes</span></div>
     <div class="stat"><b>${s.videos}</b><span>videos watched</span></div>
     <div class="stat"><b>${s.pages}</b><span>pages read</span></div>
     <div class="stat"><b>${s.stages}</b><span>research stages</span></div>
@@ -814,7 +862,7 @@ function viewMonth() {
     const ds = ym + "-" + pad(d); const sc = dayScore(ds);
     const lvl = sc <= 0 ? (isActive(ds) ? 1 : 0) : sc < 5 ? 1 : sc < 12 ? 2 : sc < 25 ? 3 : 4;
     const fut = ds > t;
-    cal += `<div class="c h${lvl}${ds === t ? " today" : ""}${fut ? " fut" : ""}" ${fut ? "" : `data-act="openDay" data-d="${ds}"`} title="${esc(prettyDate(ds))}${sc ? " · " + Math.floor(sc) + " pts" : ""}">${d}${dayRec(ds).rev ? '<span class="rv"></span>' : ""}</div>`;
+    cal += `<div class="c h${lvl}${ds === t ? " today" : ""}${fut ? " fut" : ""}" ${fut ? "" : `data-act="openDay" data-d="${ds}"`} title="${esc(prettyDate(ds))}${sc ? " · " + Math.floor(sc) + " pts" : ""}">${d}${isRevDay(ds) ? '<span class="rv"></span>' : ""}</div>`;
   }
   h += `<div class="card"><div class="cal">${cal}</div>
     <div class="legend"><span>Tap a day to see or fill it in · <span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:#e6efff;vertical-align:1px"></span> revised</span><span>less<span class="sw"><i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i></span>more</span></div>
@@ -847,20 +895,59 @@ function viewMonth() {
   return h;
 }
 
+const lifeStart = x => x.startDate || dstr(new Date(x.createdAt));
+function lifeItems(sec, d = curDate) { return (DB.life || []).filter(x => !x.deleted && x.section === sec && lifeStart(x) <= d && (!x.endDate || d < x.endDate)).sort((a, b) => a.createdAt - b.createdAt); }
+const lifeKey = (d, id) => d + "|" + id;
+function lifeOn(id, d) {
+  const r = DB.lifeDays[lifeKey(d, id)]; if (r) return !!r.on;
+  const x = DB.life.find(y => y.id === id); return !!(x && x.done && x.doneAt === d); // older one-off tasks
+}
+function viewLife() {
+  const isToday = isTodayCur(), rel = relDay(curDate);
+  let h = `<div class="dayhead">
+    <button class="icon-btn" data-act="day" data-n="-1" aria-label="Previous day">‹</button>
+    <div class="d">${esc(rel || prettyDate(curDate, { weekday: "long" }))}<small>${esc(prettyDate(curDate, { weekday: rel ? "long" : undefined, day: "numeric", month: "long", year: "numeric" }))}</small></div>
+    <button class="icon-btn" data-act="day" data-n="1" aria-label="Next day" ${isToday ? "disabled style='opacity:.3'" : ""}>›</button>
+  </div>`;
+  const m = lifeItems("morning"), n = lifeItems("night"), t = lifeItems("tasks");
+  const md = m.filter(x => lifeOn(x.id, curDate)).length, nd = n.filter(x => lifeOn(x.id, curDate)).length, td = t.filter(x => lifeOn(x.id, curDate)).length;
+  h += `<div class="life-sum">
+    <div class="stat${m.length && md === m.length ? " hl" : ""}"><b>${md}/${m.length}</b><span>morning</span></div>
+    <div class="stat${t.length && td === t.length ? " hl" : ""}"><b>${td}/${t.length}</b><span>tasks</span></div>
+    <div class="stat${n.length && nd === n.length ? " hl" : ""}"><b>${nd}/${n.length}</b><span>night</span></div>
+  </div>`;
+  for (const sec of LIFE_ORDER) {
+    const L = LIFE[sec], list = lifeItems(sec);
+    const shown = list;
+    const cnt = list.length ? `${list.filter(x => lifeOn(x.id, curDate)).length} of ${list.length}` : "";
+    h += `<div class="sec"><h2>${esc(L.label)}</h2><span class="sub">${cnt}</span></div><div class="card">`;
+    h += `<div class="hint" style="margin:0 0 6px">${esc(L.sub)}</div>`;
+    if (shown.length) h += `<ul class="ms notes-list">${shown.map(x => lifeRow(x, sec)).join("")}</ul>`;
+    h += `<div class="row" style="margin-top:10px"><input type="text" class="grow" id="life_${sec}" placeholder="${esc(L.ph)}" data-enter="lifeAdd" data-sec="${sec}" /><button class="btn sm" data-act="lifeAdd" data-sec="${sec}">Add</button></div>`;
+    h += `</div>`;
+  }
+  return h;
+}
+function lifeRow(x, sec) {
+  const on = lifeOn(x.id, curDate);
+  return `<li class="life-row${on ? " on" : ""}"><button class="mini-check lg${on ? " on" : ""}" data-act="lifeTick" data-id="${x.id}" aria-label="Tick ${esc(x.title)}">${CHECK_SVG}</button><span class="t" data-act="lifeEdit" data-id="${x.id}">${esc(x.title)}</span><button class="x" data-act="lifeDel" data-id="${x.id}" aria-label="Remove">×</button></li>`;
+}
+
 function viewShelf() {
   const fin = liveItems(null, "finished").sort((a, b) => (b.finishedAt || "").localeCompare(a.finishedAt || ""));
   const byCat = {}; for (const it of fin) byCat[it.cat] = (byCat[it.cat] || 0) + 1;
-  let h = `<div class="sec" style="margin-top:4px"><h2>Shelf</h2><span class="sub">${plural(fin.length, "thing", "things")} finished</span></div>`;
+  let h = `<div class="sec" style="margin-top:4px"><h2>Shelf</h2><span class="sub">${plural(fin.length, "thing", "things")} here</span></div>`;
   if (fin.length) h += `<div class="stats">${CAT_ORDER.filter(k => byCat[k]).map(k => `<div class="stat"><b>${byCat[k]}</b><span>${esc(CATS[k].tag.toLowerCase())}</span></div>`).join("")}</div>`;
-  if (!fin.length) return h + `<div class="empty">Everything you finish ends up here.<br>Your first finished playlist, paper or book will be the first thing on the shelf.</div>`;
+  if (fin.length) h += `<div class="hint" style="margin:-4px 0 10px">Need something again? Tap ↩ Library to bring it back. You can shelve it again from its ⋯ menu.</div>`;
+  if (!fin.length) return h + `<div class="empty">Everything you finish or put away ends up here.<br>Move anything here from its ⋯ menu in the Library, and bring it back whenever you like.</div>`;
   const groups = {};
   for (const it of fin) { const m = (it.finishedAt || "").slice(0, 7) || "—"; (groups[m] = groups[m] || []).push(it); }
   for (const m of Object.keys(groups).sort().reverse()) {
     h += `<div class="subhead" style="margin-top:18px">${m === "—" ? "Earlier" : esc(monthName(m))}</div><div class="card">`;
     h += groups[m].map(it => {
       const c = CATS[it.cat];
-      const det = c.kind === "count" ? `${progress(it)} ${c.unit}` : c.kind === "stage" ? STAGES[stageOf(it)] : `${milestones(it).filter(x => x.done).length} milestones`;
-      return `<div class="shelf-item"><div class="spine"></div><div class="grow"><div class="t">${esc(it.title)}</div><div class="m">${esc(c.tag)}${it.rtype ? " · " + esc(it.rtype) : ""} · ${esc(det)} · finished ${esc(shortDate(it.finishedAt))}</div></div><button class="btn ghost sm" data-act="reopen" data-id="${it.id}">Reopen</button></div>`;
+      const det = c.kind === "count" ? `${progress(it)} ${c.unit}` : c.kind === "stage" ? STAGES[stageOf(it)] : c.kind === "note" ? `revised ${revCount(it.id)}×` : `${milestones(it).filter(x => x.done).length} milestones`;
+      return `<div class="shelf-item"><div class="spine"></div><div class="grow"><div class="t">${esc(it.title)}</div><div class="m">${esc(c.tag)}${it.rtype ? " · " + esc(it.rtype) : ""} · ${esc(det)} · ${it.cat === "notes" ? "shelved" : "finished"} ${esc(shortDate(it.finishedAt))}</div></div><button class="btn sm" data-act="reopen" data-id="${it.id}">↩ Library</button></div>`;
     }).join("") + `</div>`;
   }
   return h;
@@ -882,10 +969,10 @@ function itemForm(cat, it) {
   let h = `<h3>${it ? "Edit" : "Add"} ${esc(c.short.toLowerCase())}</h3>`;
   if (!it) h += `<label class="f">Type</label><select id="fCat" data-change="formCat">${CAT_ORDER.map(k => `<option value="${k}"${k === cat ? " selected" : ""}>${esc(CATS[k].label)}</option>`).join("")}</select>`;
   h += `<input type="hidden" id="fCatFixed" value="${cat}" />`;
-  h += `<label class="f">${cat === "research" ? "Title" : cat === "project" ? "Project name" : cat === "playlist" ? "Playlist name" : "Book title"}</label><input type="text" id="fTitle" value="${v("title")}" autofocus />`;
+  h += `<label class="f">${cat === "notes" ? "Note topic" : cat === "research" ? "Title" : cat === "project" ? "Project name" : cat === "playlist" ? "Playlist name" : "Book title"}</label><input type="text" id="fTitle" value="${v("title")}" placeholder="${cat === "notes" ? "e.g. Statistics, Transformers" : ""}" autofocus />`;
   if (cat === "research") h += `<label class="f">Kind</label><select id="fRtype">${RTYPES.map(r => `<option${(it ? it.rtype : "Paper") === r ? " selected" : ""}>${r}</option>`).join("")}</select>`;
   if (cat === "bookAcad" || cat === "bookPers" || cat === "research") h += `<label class="f">${cat === "research" ? "Authors / venue (optional)" : "Author (optional)"}</label><input type="text" id="fBy" value="${v("by")}" />`;
-  h += `<label class="f">Link (optional)</label><input type="url" id="fUrl" value="${v("url")}" placeholder="https://" />`;
+  h += `<label class="f">Link (optional)</label><input type="url" id="fUrl" value="${v("url")}" placeholder="${cat === "notes" ? "Link to the notes (Notion, Drive, Obsidian…)" : "https://"}" />`;
   if (c.kind === "count") {
     h += `<div class="row"><div class="grow"><label class="f">Total ${c.unit}</label><input type="number" inputmode="numeric" id="fTotal" value="${v("total")}" /></div>`;
     h += `<div class="grow"><label class="f">${it ? "Starting point" : "Already done"}</label><input type="number" inputmode="numeric" id="fStart" value="${v("start", 0)}" /></div></div>`;
@@ -906,7 +993,7 @@ function settingsSheet() {
   h += `<button class="menu-btn" data-act="export">Export backup (.json)</button>`;
   h += `<button class="menu-btn" data-act="import">Import / merge a backup</button>`;
   h += gh ? `<button class="menu-btn danger" data-act="signOut">Forget token on this device</button>` : `<button class="menu-btn danger" data-act="wipeLocal">Erase this device's data</button>`;
-  h += `<div class="hint" style="margin-top:14px"><b>Points</b> only go up: 1 per video, 1 per 10 pages, 3 per revision day, 4 per research stage, 6 per milestone, 3 per journal entry, 2 per note, 15 for finishing something. Nothing is lost for days off.</div>`;
+  h += `<div class="hint" style="margin-top:14px"><b>Points</b> only go up: 1 per video, 1 per 10 pages, 1 per note revised plus 3 for each day you revise, 4 per research stage, 6 per milestone, 3 per journal entry, 2 per logged note, 15 the first time something goes to the shelf. Nothing is lost for days off.</div>`;
   h += `<div class="sheet-actions"><button class="btn" data-act="closeSheet">Close</button></div>`;
   return h;
 }
@@ -927,6 +1014,55 @@ const ACT = {
     setDay(curDate, { rev: !was });
     commit();
     if (!was) { celebrate(document.querySelector(".check")); toast("Revision logged · +3 pts"); }
+  },
+  toggleNote(el) {
+    const it = getItem(el.dataset.id); if (!it) return;
+    const ex = revisedOn(it.id, curDate);
+    if (ex) { killLog(ex.id); commit(); return; }
+    const firstToday = !isRevDay(curDate);
+    addLog({ kind: "revise", itemId: it.id, cat: "notes", title: it.title });
+    touchedId = it.id; commit();
+    if (firstToday) { celebrate(el); toast(`Revised ${it.title} · +4 pts`); } else toast(`Revised ${it.title} · +1 pt`);
+  },
+  lifeAdd(el) {
+    const sec = el.dataset.sec, inp = $("life_" + sec), title = inp.value.trim(); if (!title) return;
+    DB.life.push({ id: uid(), section: sec, title, startDate: curDate, createdAt: now(), updatedAt: now() });
+    inp.value = ""; commit(); setTimeout(() => { const i = $("life_" + sec); i && i.focus(); }, 0);
+  },
+  lifeTick(el) {
+    const x = DB.life.find(y => y.id === el.dataset.id && !y.deleted); if (!x) return;
+    const k = lifeKey(curDate, x.id), on = !lifeOn(x.id, curDate);
+    DB.lifeDays[k] = { on, updatedAt: now() };
+    commit();
+    const list = lifeItems(x.section);
+    if (on && list.every(y => lifeOn(y.id, curDate))) { celebrate(el); toast(x.section === "tasks" ? "All tasks done ✦" : `${LIFE[x.section].label} routine done ✦`); }
+  },
+  lifeEdit(el) {
+    const x = DB.life.find(y => y.id === el.dataset.id && !y.deleted); if (!x) return;
+    openSheet(`<h3>Edit</h3><label class="f">Name</label><input type="text" id="lifeName" value="${esc(x.title)}" data-enter="lifeSave" data-id="${x.id}" autofocus />
+      <label class="f">Section</label><select id="lifeSec">${LIFE_ORDER.map(k => `<option value="${k}"${k === x.section ? " selected" : ""}>${esc(LIFE[k].label)}</option>`).join("")}</select>
+      <div class="sheet-actions"><button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="lifeSave" data-id="${x.id}">Save</button></div>`);
+  },
+  lifeSave(el) {
+    const x = DB.life.find(y => y.id === el.dataset.id && !y.deleted); if (!x) return;
+    const t = $("lifeName").value.trim(); if (!t) return;
+    x.title = t; x.section = $("lifeSec").value; touch(x); closeSheet(); commit();
+  },
+  lifeDel(el) {
+    const x = DB.life.find(y => y.id === el.dataset.id && !y.deleted); if (!x) return;
+    const prevEnd = x.endDate;
+    if (lifeStart(x) >= curDate) x.deleted = true; // added today: just remove it
+    else x.endDate = curDate;                       // stop from this day on, keep past ticks
+    touch(x); commit();
+    toast(`Removed ${x.title}${x.deleted ? "" : " from " + (isTodayCur() ? "today" : shortDate(curDate)) + " on"}`, { undo: () => { delete x.deleted; if (prevEnd) x.endDate = prevEnd; else delete x.endDate; touch(x); commit(); } });
+  },
+  lifeShowDone() { showDone = !showDone; render(); },
+  lifeClearDone() {
+    const done = lifeItems("tasks").filter(x => x.done);
+    askConfirm("Clear done tasks?", `${plural(done.length, "finished task", "finished tasks")} will be removed from the list.`, "Clear", () => {
+      for (const x of done) { for (const k of Object.keys(x)) if (k !== "id") delete x[k]; x.deleted = true; x.updatedAt = now(); }
+      showDone = false; commit();
+    });
   },
   addNote() {
     const inp = $("noteInput"); const text = inp.value.trim(); if (!text) return;
@@ -1008,10 +1144,10 @@ const ACT = {
 
   pickFocus() {
     const rec = dayRec(curDate); const sel = new Set(rec.focus || []);
-    const items = liveItems(null, "active");
+    const items = liveItems(null, "active").filter(i => i.cat !== "notes");
     if (!items.length) { toast("Add something in the Library first"); return; }
     let h = `<h3>Today's focus</h3><div class="muted" style="font-size:13px">Pick up to three. Fewer is fine.</div><div style="margin-top:10px">`;
-    for (const k of CAT_ORDER) {
+    for (const k of CAT_ORDER.filter(k => k !== "notes")) {
       const list = items.filter(i => i.cat === k); if (!list.length) continue;
       h += `<div class="subhead">${esc(CATS[k].label)}</div>` + list.map(it => `<label class="menu-btn pick"><input type="checkbox" class="focusPick" value="${it.id}"${sel.has(it.id) ? " checked" : ""} /> <span>${esc(it.title)}</span></label>`).join("");
     }
@@ -1042,16 +1178,16 @@ const ACT = {
     if (c.kind === "project") it.milestones = val("fMs").split("\n").map(s => s.trim()).filter(Boolean).map(text => ({ id: uid(), text, done: false }));
     DB.items.push(it);
     addLog({ kind: "added", itemId: it.id, cat, title });
-    closeSheet(); libFilter = libFilter === "all" || libFilter === cat ? libFilter : cat; tab = "library"; touchedId = it.id; commit();
+    closeSheet(); libFilter = libFilter === "all" || libFilter === cat ? libFilter : cat; if (!(cat === "notes" && tab === "today")) tab = "library"; touchedId = it.id; commit();
     toast(`Added ${title}`);
   },
   itemMenu(el) {
     const it = getItem(el.dataset.id); if (!it) return;
     const pinned = (dayRec(curDate).focus || []).includes(it.id);
     openSheet(`<h3>${esc(it.title)}</h3><div class="muted" style="font-size:13px">${esc(CATS[it.cat].label)} · added ${esc(shortDate(dstr(new Date(it.createdAt))))}</div>
-      <button class="menu-btn" data-act="pinToggle" data-id="${it.id}">${pinned ? "Unpin from" : "Pin to"} ${isTodayCur() ? "today's" : "this day's"} focus</button>
+      ${it.cat !== "notes" ? `<button class="menu-btn" data-act="pinToggle" data-id="${it.id}">${pinned ? "Unpin from" : "Pin to"} ${isTodayCur() ? "today's" : "this day's"} focus</button>` : ""}
       <button class="menu-btn" data-act="editItem" data-id="${it.id}">Edit details</button>
-      <button class="menu-btn" data-act="finish" data-id="${it.id}">Finish and move to shelf</button>
+      <button class="menu-btn" data-act="finish" data-id="${it.id}">Move to shelf</button>
       <button class="menu-btn danger" data-act="delItem" data-id="${it.id}">Delete</button>
       <div class="sheet-actions"><button class="btn" data-act="closeSheet">Close</button></div>`);
   },
@@ -1065,14 +1201,17 @@ const ACT = {
   finish(el) {
     const it = getItem(el.dataset.id); if (!it) return;
     closeSheet();
+    const first = it.cat !== "notes" && !itemLogs(it.id).some(l => l.kind === "finish");
     it.status = "finished"; it.finishedAt = curDate; touch(it);
     const l = addLog({ kind: "finish", itemId: it.id, cat: it.cat, title: it.title });
-    commit(); celebrate();
-    toast(`✦ ${it.title} is on the shelf · +15 pts`, { undo: () => { it.status = "active"; delete it.finishedAt; touch(it); killLog(l.id); commit(); } });
+    commit(); if (first) celebrate();
+    toast(`${first ? "✦ " : ""}${it.title} is on the shelf${first ? " · +15 pts" : ""}`, { undo: () => { it.status = "active"; delete it.finishedAt; touch(it); killLog(l.id); commit(); } });
   },
   reopen(el) {
     const it = getItem(el.dataset.id); if (!it) return;
-    it.status = "active"; delete it.finishedAt; touch(it); commit(); toast("Back in your library. Points you've earned stay.");
+    it.status = "active"; delete it.finishedAt; touch(it);
+    const l = addLog({ kind: "reopened", itemId: it.id, cat: it.cat, title: it.title });
+    commit(); toast(`${it.title} is back in your library`, { undo: () => { it.status = "finished"; it.finishedAt = it.finishedAt || curDate; touch(it); killLog(l.id); commit(); } });
   },
   delItem(el) {
     const it = getItem(el.dataset.id); if (!it) return;
@@ -1127,6 +1266,7 @@ function monthSummary(ym) {
   const s = monthStats(ym);
   const L = [`# Research log: ${monthName(ym)}`, ""];
   L.push(`- Active days: ${s.activeDays}`, `- Days with note revision: ${s.revDays}`);
+  if (s.revByNote.size) L.push(`- Notes revised: ${[...s.revByNote].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} (${n}×)`).join(", ")}`);
   if (s.videos) L.push(`- Lecture videos watched: ${s.videos}`);
   if (s.pages) L.push(`- Pages read: ${s.pages} (academic ${s.pagesAcad}, personal ${s.pagesPers})`);
   if (s.stages) L.push(`- Research reading stages moved forward: ${s.stages}`);
@@ -1134,7 +1274,7 @@ function monthSummary(ym) {
   if (s.finishedList.length) { L.push("", "## Finished"); for (const l of s.finishedList) L.push(`- ${l.title} (${CATS[l.cat]?.tag || ""}, ${shortDate(l.date)})`); }
   if (s.msList.length) { L.push("", "## Project milestones"); for (const l of s.msList) L.push(`- ${shortDate(l.date)}: ${l.text} (${l.title})`); }
   if (s.stageItems.size) { L.push("", "## Papers & technologies"); for (const [id, l] of s.stageItems) { const it = IDX.items.get(id); L.push(`- ${l.title}${it?.rtype ? " [" + it.rtype + "]" : ""}: ${STAGES[it ? stageOf(it) : l.to]}`); } }
-  const reading = liveItems(null, null).filter(it => CATS[it.cat].kind === "count" && itemLogs(it.id).some(l => l.date.startsWith(ym) && l.kind === "progress"));
+  const reading = liveItems(null, null).filter(it => CATS[it.cat] && CATS[it.cat].kind === "count" && itemLogs(it.id).some(l => l.date.startsWith(ym) && l.kind === "progress"));
   if (reading.length) { L.push("", "## Playlists & books in progress"); for (const it of reading) L.push(`- ${it.title}: ${progress(it)}/${it.total || "?"} ${CATS[it.cat].unit}`); }
   const goals = DB.goals.filter(g => !g.deleted && g.month === ym);
   if (goals.length) { L.push("", "## Intentions"); for (const g of goals) L.push(g.metric === "custom" ? `- [${g.done ? "x" : " "}] ${g.text}` : `- ${g.text || METRICS[g.metric].label}: ${s[g.metric] || 0}/${g.target}`); }
@@ -1172,7 +1312,7 @@ $("importInput").addEventListener("change", async e => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !cfg) return;
-  const t = todayStr(); if (curDate !== t && tab === "today" && curDate === addDays(t, -1)) { curDate = t; render(); }
+  const t = todayStr(); if (curDate !== t && (tab === "today" || tab === "life") && curDate === addDays(t, -1)) { curDate = t; render(); }
   if (cfg.mode === "github") sync();
 });
 
