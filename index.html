@@ -148,6 +148,16 @@
   .life-row .t { cursor: pointer; }
   .life-row.done .t { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--faint); }
   .life-row .when { font-family: var(--mono); font-size: 10.5px; color: var(--mute); white-space: nowrap; }
+  .hrs { background: linear-gradient(135deg, #0e1a2a 0%, var(--card) 70%); margin-top: 22px; }
+  .hrs-t { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .hrs-t h3 { font-family: var(--serif); font-size: 17px; margin: 0; }
+  .hrs-big { font-family: var(--mono); font-size: 26px; font-weight: 600; color: var(--blue-hi); line-height: 1.2; }
+  .hrs-big small { font-size: 13px; color: var(--mute); font-weight: 500; }
+  .hrs .bar { margin: 10px 0 6px; position: relative; }
+  .hrs-m { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--mute); }
+  .hrs-today { font-size: 12.5px; color: var(--dim); margin-top: 10px; }
+  .hrs-today b { color: var(--blue-hi); font-family: var(--mono); }
+  .hrs input[type=number] { width: 100px; }
   .x { background: none; border: none; color: var(--faint); cursor: pointer; font-size: 16px; padding: 0 4px; line-height: 1; }
   .x:hover { color: #d99a8a; }
   .subhead { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; margin: 14px 0 4px; }
@@ -339,7 +349,7 @@ let libFilter = "all";
 let openJournal = {};         // itemId -> show all entries
 let touchedId = null;
 
-function emptyDB() { return { v: 1, items: [], logs: [], goals: [], days: {}, life: [], lifeDays: {}, settings: { updatedAt: 0 } }; }
+function emptyDB() { return { v: 1, items: [], logs: [], goals: [], days: {}, life: [], lifeDays: {}, hours: [], settings: { updatedAt: 0 } }; }
 const LIFE = {
   morning: { label: "Morning", sub: "Your morning routine. Starts fresh every day.", ph: "Add to morning routine… e.g. Stretch, Make the bed" },
   tasks:   { label: "Tasks", sub: "Everyday things outside academia. Starts fresh every day.", ph: "Add a task… e.g. Go for a walk, Tidy desk" },
@@ -531,6 +541,7 @@ function merge(a, b) {
     days: mergeMap(a.days, b.days),
     life: mergeById(a.life, b.life),
     lifeDays: mergeMap(a.lifeDays, b.lifeDays),
+    hours: mergeById(a.hours, b.hours),
     settings: newer(a.settings || { updatedAt: 0 }, b.settings || { updatedAt: 0 }),
   });
 }
@@ -744,6 +755,7 @@ function viewToday() {
   for (const l of [...logs].reverse()) rows.push(logRow(l));
   h += rows.length ? `<ul class="log" style="margin-top:10px">${rows.join("")}</ul>` : `<div class="hint" style="margin-top:10px">Nothing logged yet. Progress you record in the Library or above shows up here.</div>`;
   h += `</div>`;
+  h += hoursCard("research");
   return h;
 }
 
@@ -896,6 +908,34 @@ function viewMonth() {
 }
 
 const lifeStart = x => x.startDate || dstr(new Date(x.createdAt));
+// ---- hour counters (0 → 10,000), one per tab
+const HOURS_GOAL = 10000;
+const HRS = {
+  research: { title: "Research hours", ph: "Hours", hint: "Deep-work and study hours toward 10,000." },
+  life:     { title: "Lifestyle hours", ph: "Hours", hint: "Hours invested outside academia toward 10,000." },
+};
+function hourEntries(bucket) { return (DB.hours || []).filter(x => !x.deleted && x.bucket === bucket); }
+function hoursTotal(bucket) { return hourEntries(bucket).reduce((n, x) => n + x.hours, 0); }
+function fmtH(n) { return (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+function hoursCard(bucket) {
+  const H = HRS[bucket], total = hoursTotal(bucket), frac = clamp(total / HOURS_GOAL, 0, 1);
+  const day = hourEntries(bucket).filter(x => x.date === curDate).sort((a, b) => a.ts - b.ts);
+  const dayTotal = day.reduce((n, x) => n + x.hours, 0);
+  const pctTxt = frac === 0 ? "0%" : frac < 0.001 ? "<0.1%" : (frac * 100).toFixed(frac < 0.1 ? 2 : 1).replace(/\.?0+$/, "") + "%";
+  const bar = `<div class="bar lg"><i style="width:${total > 0 ? Math.max(frac * 100, 0.8).toFixed(2) : 0}%"></i></div>`;
+  let h = `<div class="card hrs">
+    <div class="hrs-t"><h3>${esc(H.title)}</h3><span class="muted mono" style="font-size:11px">${pctTxt}</span></div>
+    <div class="hrs-big">${fmtH(total)} <small>/ ${HOURS_GOAL.toLocaleString()} h</small></div>
+    ${bar}
+    <div class="hrs-m"><span>0</span><span>2,500</span><span>5,000</span><span>7,500</span><span>10,000</span></div>
+    <div class="row" style="margin-top:12px"><input type="number" inputmode="decimal" step="0.25" min="0" id="hrs_${bucket}" placeholder="${esc(H.ph)}" data-enter="hoursAdd" data-b="${bucket}" /><button class="btn primary sm" data-act="hoursAdd" data-b="${bucket}">Log hours</button><button class="btn sm" data-act="hoursQuick" data-b="${bucket}" data-n="0.5">+0.5</button><button class="btn sm" data-act="hoursQuick" data-b="${bucket}" data-n="1">+1</button><button class="btn sm" data-act="hoursQuick" data-b="${bucket}" data-n="2">+2</button></div>
+    <div class="hint">${esc(H.hint)} Logged to ${esc(relDay(curDate).toLowerCase() || prettyDate(curDate))}.</div>`;
+  if (day.length) {
+    h += `<div class="hrs-today"><b>${fmtH(dayTotal)} h</b> ${isTodayCur() ? "today" : "on this day"}</div><ul class="ms" style="margin-top:4px">${day.map(x => `<li><span class="t mono" style="font-size:13px">${fmtH(x.hours)} h</span><span class="muted mono" style="font-size:11px">${esc(logTime(x))}</span><button class="x" data-act="hoursDel" data-id="${x.id}" aria-label="Remove">×</button></li>`).join("")}</ul>`;
+  }
+  return h + `</div>`;
+}
+
 function lifeItems(sec, d = curDate) { return (DB.life || []).filter(x => !x.deleted && x.section === sec && lifeStart(x) <= d && (!x.endDate || d < x.endDate)).sort((a, b) => a.createdAt - b.createdAt); }
 const lifeKey = (d, id) => d + "|" + id;
 function lifeOn(id, d) {
@@ -926,6 +966,7 @@ function viewLife() {
     h += `<div class="row" style="margin-top:10px"><input type="text" class="grow" id="life_${sec}" placeholder="${esc(L.ph)}" data-enter="lifeAdd" data-sec="${sec}" /><button class="btn sm" data-act="lifeAdd" data-sec="${sec}">Add</button></div>`;
     h += `</div>`;
   }
+  h += hoursCard("life");
   return h;
 }
 function lifeRow(x, sec) {
@@ -1055,6 +1096,25 @@ const ACT = {
     else x.endDate = curDate;                       // stop from this day on, keep past ticks
     touch(x); commit();
     toast(`Removed ${x.title}${x.deleted ? "" : " from " + (isTodayCur() ? "today" : shortDate(curDate)) + " on"}`, { undo: () => { delete x.deleted; if (prevEnd) x.endDate = prevEnd; else delete x.endDate; touch(x); commit(); } });
+  },
+  hoursAdd(el) {
+    const b = el.dataset.b, inp = $("hrs_" + b), v = parseFloat(String(inp.value).replace(",", "."));
+    if (!isFinite(v) || v <= 0) { inp.focus(); return; }
+    if (v > 24) { toast("That's more than a day. Log up to 24 hours at a time.", { err: true }); return; }
+    inp.value = ""; ACT.hoursPush(b, Math.round(v * 100) / 100);
+  },
+  hoursQuick(el) { ACT.hoursPush(el.dataset.b, +el.dataset.n); },
+  hoursPush(b, n) {
+    const e = { id: uid(), bucket: b, date: curDate, ts: now(), hours: n, updatedAt: now() };
+    DB.hours.push(e); commit();
+    toast(`+${fmtH(n)} h · ${HRS[b].title}`, { undo: () => { for (const k of Object.keys(e)) if (k !== "id") delete e[k]; e.deleted = true; e.updatedAt = now(); commit(); } });
+  },
+  hoursDel(el) {
+    const e = DB.hours.find(x => x.id === el.dataset.id && !x.deleted); if (!e) return;
+    const backup = structuredClone(e);
+    for (const k of Object.keys(e)) if (k !== "id") delete e[k];
+    e.deleted = true; e.updatedAt = now(); commit();
+    toast(`Removed ${fmtH(backup.hours)} h`, { undo: () => { Object.assign(e, backup, { updatedAt: now() }); delete e.deleted; commit(); } });
   },
   lifeShowDone() { showDone = !showDone; render(); },
   lifeClearDone() {
