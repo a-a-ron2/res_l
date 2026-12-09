@@ -354,8 +354,9 @@ const LIFE = {
   morning: { label: "Morning", sub: "Your morning routine. Starts fresh every day.", ph: "Add to morning routine… e.g. Stretch, Make the bed" },
   tasks:   { label: "Tasks", sub: "Everyday things outside academia. Starts fresh every day.", ph: "Add a task… e.g. Go for a walk, Tidy desk" },
   night:   { label: "Night", sub: "Your wind-down routine. Starts fresh every day.", ph: "Add to night routine… e.g. Read 10 pages, Phone away" },
+  academic:{ label: "Tasks", sub: "Your academic to-dos. Starts fresh every day.", ph: "Add an academic task… e.g. Email supervisor, Read one paper" },
 };
-const LIFE_ORDER = ["morning", "tasks", "night"];
+const LIFE_ORDER = ["morning", "tasks", "night"];   // sections shown on the Lifestyle tab ("academic" lives on Today)
 let showDone = false;
 
 // ================= utils =================
@@ -724,26 +725,25 @@ function viewToday() {
     else if (!last && !IDX.items.size) h += `<div class="banner">Start in the <a href="#" data-act="tab" data-tab="library">Library</a>: add the playlists, papers, books and project you're working on. Then come back here each day to log what you did.</div>`;
   }
 
-  // revision
-  const notes = liveItems("notes", "active").sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt));
-  const revToday = notes.filter(n => revisedOn(n.id, curDate));
-  const anyRev = isRevDay(curDate);
-  h += `<div class="sec"><h2>Note revision</h2><button class="btn ghost sm" data-act="addItem" data-cat="notes">+ Note</button></div>`;
-  h += `<div class="card">`;
-  h += `<div class="rev"><div class="check${anyRev ? " on" : ""}" style="cursor:default">${CHECK_SVG}</div><div class="grow">
-      <h3>${notes.length ? `${revToday.length} of ${notes.length} revised` : "Daily revision"}</h3>
-      <div class="muted" style="font-size:13px">${anyRev ? "Revision logged. Nice work keeping it fresh." : notes.length ? "Tick each set of notes as you go over it." : "Add your note topics so you can tick them one by one."}</div>
-    </div></div>`;
-  if (notes.length) h += `<ul class="ms notes-list">${notes.map(n => { const on = !!revisedOn(n.id, curDate); return `<li class="${on ? "on" : ""}"><button class="mini-check lg${on ? " on" : ""}" data-act="toggleNote" data-id="${n.id}" aria-label="Revised ${esc(n.title)}">${CHECK_SVG}</button><span class="t">${esc(n.title)}${n.url ? ` <a href="${esc(n.url)}" target="_blank" rel="noopener">↗</a>` : ""}</span><span class="cnt">${revCount(n.id)}×</span></li>`; }).join("")}</ul>`;
-  if (!notes.length || rec.rev) h += `<ul class="ms notes-list"><li class="${rec.rev ? "on" : ""}"><button class="mini-check lg${rec.rev ? " on" : ""}" data-act="toggleRev" aria-label="General revision">${CHECK_SVG}</button><span class="t">General revision${notes.length ? ' <span class="muted" style="font-size:12px">(older entry)</span>' : ""}</span></li></ul>`;
-  if (anyRev) h += `<input type="text" id="revNote" style="margin-top:10px" placeholder="Anything specific you went over? (optional)" value="${esc(rec.revNote || "")}" data-change="revNote" />`;
-  h += `</div>`;
+  // revision: Sundays only
+  if (parseD(curDate).getDay() === 0) {
+    const notes = liveItems("notes", "active").sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt));
+    const revToday = notes.filter(n => revisedOn(n.id, curDate));
+    const anyRev = isRevDay(curDate);
+    h += `<div class="sec"><h2>Note revision</h2><button class="btn ghost sm" data-act="addItem" data-cat="notes">+ Note</button></div>`;
+    h += `<div class="card">`;
+    h += `<div class="rev"><div class="check${anyRev ? " on" : ""}" style="cursor:default">${CHECK_SVG}</div><div class="grow">
+        <h3>${notes.length ? `${revToday.length} of ${notes.length} revised` : "Daily revision"}</h3>
+        <div class="muted" style="font-size:13px">${anyRev ? "Revision logged. Nice work keeping it fresh." : notes.length ? "Tick each set of notes as you go over it." : "Add your note topics so you can tick them one by one."}</div>
+      </div></div>`;
+    if (notes.length) h += `<ul class="ms notes-list">${notes.map(n => { const on = !!revisedOn(n.id, curDate); return `<li class="${on ? "on" : ""}"><button class="mini-check lg${on ? " on" : ""}" data-act="toggleNote" data-id="${n.id}" aria-label="Revised ${esc(n.title)}">${CHECK_SVG}</button><span class="t">${esc(n.title)}${n.url ? ` <a href="${esc(n.url)}" target="_blank" rel="noopener">↗</a>` : ""}</span><span class="cnt">${revCount(n.id)}×</span></li>`; }).join("")}</ul>`;
+    if (!notes.length || rec.rev) h += `<ul class="ms notes-list"><li class="${rec.rev ? "on" : ""}"><button class="mini-check lg${rec.rev ? " on" : ""}" data-act="toggleRev" aria-label="General revision">${CHECK_SVG}</button><span class="t">General revision${notes.length ? ' <span class="muted" style="font-size:12px">(older entry)</span>' : ""}</span></li></ul>`;
+    if (anyRev) h += `<input type="text" id="revNote" style="margin-top:10px" placeholder="Anything specific you went over? (optional)" value="${esc(rec.revNote || "")}" data-change="revNote" />`;
+    h += `</div>`;
+  }
 
-  // focus
-  const focus = (rec.focus || []).map(id => IDX.items.get(id)).filter(it => it && it.status === "active" && it.cat !== "notes");
-  h += `<div class="sec"><h2>Today's focus</h2><button class="btn sm" data-act="pickFocus">${focus.length ? "Edit" : "+ Pin"}</button></div>`;
-  if (!focus.length) h += `<div class="empty">Pin up to three things you'd like to move forward ${isToday ? "today" : "on this day"}.<br>Each one gets a blue dot once you log progress on it.</div>`;
-  else h += focus.map(it => itemCard(it, true)).join("");
+  // academic tasks (same checklist as Lifestyle > Tasks)
+  h += lifeSection("academic");
 
   // log
   const extra = rec.rev || rec.revNote ? 1 : 0;
@@ -956,18 +956,18 @@ function viewLife() {
     <div class="stat${t.length && td === t.length ? " hl" : ""}"><b>${td}/${t.length}</b><span>tasks</span></div>
     <div class="stat${n.length && nd === n.length ? " hl" : ""}"><b>${nd}/${n.length}</b><span>night</span></div>
   </div>`;
-  for (const sec of LIFE_ORDER) {
-    const L = LIFE[sec], list = lifeItems(sec);
-    const shown = list;
-    const cnt = list.length ? `${list.filter(x => lifeOn(x.id, curDate)).length} of ${list.length}` : "";
-    h += `<div class="sec"><h2>${esc(L.label)}</h2><span class="sub">${cnt}</span></div><div class="card">`;
-    h += `<div class="hint" style="margin:0 0 6px">${esc(L.sub)}</div>`;
-    if (shown.length) h += `<ul class="ms notes-list">${shown.map(x => lifeRow(x, sec)).join("")}</ul>`;
-    h += `<div class="row" style="margin-top:10px"><input type="text" class="grow" id="life_${sec}" placeholder="${esc(L.ph)}" data-enter="lifeAdd" data-sec="${sec}" /><button class="btn sm" data-act="lifeAdd" data-sec="${sec}">Add</button></div>`;
-    h += `</div>`;
-  }
+  for (const sec of LIFE_ORDER) h += lifeSection(sec);
   h += hoursCard("life");
   return h;
+}
+function lifeSection(sec) {
+  const L = LIFE[sec], list = lifeItems(sec);
+  const cnt = list.length ? `${list.filter(x => lifeOn(x.id, curDate)).length} of ${list.length}` : "";
+  let h = `<div class="sec"><h2>${esc(L.label)}</h2><span class="sub">${cnt}</span></div><div class="card">`;
+  h += `<div class="hint" style="margin:0 0 6px">${esc(L.sub)}</div>`;
+  if (list.length) h += `<ul class="ms notes-list">${list.map(x => lifeRow(x, sec)).join("")}</ul>`;
+  h += `<div class="row" style="margin-top:10px"><input type="text" class="grow" id="life_${sec}" placeholder="${esc(L.ph)}" data-enter="lifeAdd" data-sec="${sec}" /><button class="btn sm" data-act="lifeAdd" data-sec="${sec}">Add</button></div>`;
+  return h + `</div>`;
 }
 function lifeRow(x, sec) {
   const on = lifeOn(x.id, curDate);
@@ -1076,12 +1076,12 @@ const ACT = {
     DB.lifeDays[k] = { on, updatedAt: now() };
     commit();
     const list = lifeItems(x.section);
-    if (on && list.every(y => lifeOn(y.id, curDate))) { celebrate(el); toast(x.section === "tasks" ? "All tasks done ✦" : `${LIFE[x.section].label} routine done ✦`); }
+    if (on && list.every(y => lifeOn(y.id, curDate))) { celebrate(el); toast(x.section === "tasks" ? "All tasks done ✦" : x.section === "academic" ? "All academic tasks done ✦" : `${LIFE[x.section].label} routine done ✦`); }
   },
   lifeEdit(el) {
     const x = DB.life.find(y => y.id === el.dataset.id && !y.deleted); if (!x) return;
     openSheet(`<h3>Edit</h3><label class="f">Name</label><input type="text" id="lifeName" value="${esc(x.title)}" data-enter="lifeSave" data-id="${x.id}" autofocus />
-      <label class="f">Section</label><select id="lifeSec">${LIFE_ORDER.map(k => `<option value="${k}"${k === x.section ? " selected" : ""}>${esc(LIFE[k].label)}</option>`).join("")}</select>
+      ${x.section === "academic" ? `<input type="hidden" id="lifeSec" value="academic" />` : `<label class="f">Section</label><select id="lifeSec">${LIFE_ORDER.map(k => `<option value="${k}"${k === x.section ? " selected" : ""}>${esc(LIFE[k].label)}</option>`).join("")}</select>`}
       <div class="sheet-actions"><button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="lifeSave" data-id="${x.id}">Save</button></div>`);
   },
   lifeSave(el) {
@@ -1202,24 +1202,6 @@ const ACT = {
   },
   toggleJr(el) { openJournal[el.dataset.id] = !openJournal[el.dataset.id]; render(); },
 
-  pickFocus() {
-    const rec = dayRec(curDate); const sel = new Set(rec.focus || []);
-    const items = liveItems(null, "active").filter(i => i.cat !== "notes");
-    if (!items.length) { toast("Add something in the Library first"); return; }
-    let h = `<h3>Today's focus</h3><div class="muted" style="font-size:13px">Pick up to three. Fewer is fine.</div><div style="margin-top:10px">`;
-    for (const k of CAT_ORDER.filter(k => k !== "notes")) {
-      const list = items.filter(i => i.cat === k); if (!list.length) continue;
-      h += `<div class="subhead">${esc(CATS[k].label)}</div>` + list.map(it => `<label class="menu-btn pick"><input type="checkbox" class="focusPick" value="${it.id}"${sel.has(it.id) ? " checked" : ""} /> <span>${esc(it.title)}</span></label>`).join("");
-    }
-    h += `</div><div class="sheet-actions"><button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="saveFocus">Save</button></div>`;
-    openSheet(h);
-  },
-  saveFocus() {
-    const ids = [...document.querySelectorAll(".focusPick:checked")].map(x => x.value);
-    if (ids.length > 3) { toast("Three is plenty. Pick your top three.", { err: true }); return; }
-    setDay(curDate, { focus: ids }); closeSheet(); commit();
-  },
-
   addItem(el) { openSheet(itemForm(el.dataset.cat)); },
   saveItem(el) {
     const id = el.dataset.id; const cat = $("fCatFixed").value; const c = CATS[cat];
@@ -1243,21 +1225,13 @@ const ACT = {
   },
   itemMenu(el) {
     const it = getItem(el.dataset.id); if (!it) return;
-    const pinned = (dayRec(curDate).focus || []).includes(it.id);
     openSheet(`<h3>${esc(it.title)}</h3><div class="muted" style="font-size:13px">${esc(CATS[it.cat].label)} · added ${esc(shortDate(dstr(new Date(it.createdAt))))}</div>
-      ${it.cat !== "notes" ? `<button class="menu-btn" data-act="pinToggle" data-id="${it.id}">${pinned ? "Unpin from" : "Pin to"} ${isTodayCur() ? "today's" : "this day's"} focus</button>` : ""}
       <button class="menu-btn" data-act="editItem" data-id="${it.id}">Edit details</button>
       <button class="menu-btn" data-act="finish" data-id="${it.id}">Move to shelf</button>
       <button class="menu-btn danger" data-act="delItem" data-id="${it.id}">Delete</button>
       <div class="sheet-actions"><button class="btn" data-act="closeSheet">Close</button></div>`);
   },
   editItem(el) { const it = getItem(el.dataset.id); if (it) openSheet(itemForm(null, it)); },
-  pinToggle(el) {
-    const id = el.dataset.id; const f = [...(dayRec(curDate).focus || [])];
-    const i = f.indexOf(id);
-    if (i >= 0) f.splice(i, 1); else { if (f.filter(x => IDX.items.get(x)?.status === "active").length >= 3) { toast("Focus is full (3). Unpin something first.", { err: true }); return; } f.push(id); }
-    setDay(curDate, { focus: f }); closeSheet(); commit(); toast(i >= 0 ? "Unpinned" : "Pinned to focus");
-  },
   finish(el) {
     const it = getItem(el.dataset.id); if (!it) return;
     closeSheet();
